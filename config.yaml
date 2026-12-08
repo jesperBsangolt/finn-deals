@@ -1,0 +1,94 @@
+# Deal-finner for Finn.no – innstillinger
+# Søk: lim inn en søke-URL fra finn.no i nettleseren (filtre som pris, område og kategori blir med).
+# Hold søkene smale (én modell per søk) så blir prisreferansen (median) treffsikker.
+# mode: "ai" betyr at alle nye annonser i søket vurderes av Claude (for søk der prisene sprer mye).
+
+model: claude-opus-5-5     # Claude-modell som vurderer kandidater
+# Varsler: bare de aller beste får push med en gang, resten samles i én melding per dag.
+push_min_score: 8          # push når Claude gir minst denne scoren (0-10) ...
+push_min_profit: 1000      # ... og anslått fortjeneste er minst dette (kr)
+max_push_per_day: 5        # aldri flere push enn dette per dag
+min_score: 7               # funn over dette (men under push-grensen) havner i daglig oppsummering
+min_profit: 500
+daily_digest: true         # false = ingen daglig oppsummering, bare push
+digest_hour: 20            # klokkeslett (norsk tid) for oppsummeringen
+digest_via: push           # "push" = én samlet push-melding, "email" = e-post (krever EMAIL_* secrets)
+discount: 0.25             # standard: flagg annonser 25 % under median
+defect_discount: 0.45      # defekte/til deler: flagg når 45 % under median for fungerende
+min_price: 200             # ignorer "1 kr", gis bort o.l.
+min_samples: 8             # annonser som trengs før medianen brukes
+reference_days: 30
+keep_days: 60
+bootstrap_pages: 3         # sider som hentes første gang et søk kjøres (bygger prisgrunnlag)
+max_analyses_per_run: 6    # kostnadstak for Claude
+max_analyses_per_day: 40
+min_delay: 3               # sekunder mellom forespørsler mot Finn
+max_delay: 7
+block_pause_hours: 6       # pause etter sperre fra Finn
+
+defect_words: [defekt, "knust skjerm", "sprukket skjerm", "til deler", "for deler", "trenger service",
+               "trenger reparasjon", "fungerer ikke", "virker ikke", "starter ikke", "vannskade", "ødelagt",
+               "selges som den er", "byttes batteri", "dårlig batteri", "punktert", "må fikses"]
+# Ord i tittelen som gjør at annonsen hoppes over. Tilbehør til lav pris filtreres uansett bort av prislogikken.
+exclude_words: ["ønskes kjøpt", kjøpes, "byttes mot", "kun eske", "kun boks", "kun deksel", "kun lader"]
+
+searches:
+  # --- Mobil ---
+  - name: iPhone 13
+    url: https://www.finn.no/recommerce/forsale/search?q=iphone+13
+    exclude_words: [pro, mini]
+    must_contain: ["13"]
+  - name: iPhone 13 Pro
+    url: https://www.finn.no/recommerce/forsale/search?q=iphone+13+pro
+    exclude_words: [max]
+    must_contain: ["13 pro"]
+  - name: iPhone 14 Pro
+    url: https://www.finn.no/recommerce/forsale/search?q=iphone+14+pro
+    exclude_words: [max]
+    must_contain: ["14 pro"]
+  - name: iPhone 15
+    url: https://www.finn.no/recommerce/forsale/search?q=iphone+15
+    exclude_words: [pro, plus]
+    must_contain: ["15"]
+  # --- PC / Mac ---
+  - name: MacBook Air M1
+    url: https://www.finn.no/recommerce/forsale/search?q=macbook+air+m1
+    must_contain: [m1]
+  - name: MacBook Pro M1/M2
+    url: https://www.finn.no/recommerce/forsale/search?q=macbook+pro+m1+m2
+    must_contain: [macbook pro]
+  # --- Skjermkort ---
+  - name: RTX 3080
+    url: https://www.finn.no/recommerce/forsale/search?q=rtx+3080
+    exclude_words: [gamingpc, "gaming pc", "gaming-pc", stasjonær]
+    must_contain: ["3080"]
+  - name: RTX 4070
+    url: https://www.finn.no/recommerce/forsale/search?q=rtx+4070
+    exclude_words: [gamingpc, "gaming pc", "gaming-pc", stasjonær]
+    must_contain: ["4070"]
+  # --- Konsoller ---
+  - name: PlayStation 5
+    url: https://www.finn.no/recommerce/forsale/search?q=playstation+5
+    must_contain: [ps5, playstation 5, playstation5]
+  - name: Steam Deck
+    url: https://www.finn.no/recommerce/forsale/search?q=steam+deck
+  - name: Nintendo Switch OLED
+    url: https://www.finn.no/recommerce/forsale/search?q=switch+oled
+    must_contain: [oled]
+  # --- Sykler (spriker i pris, så Claude vurderer, men med pristak) ---
+  - name: Elsykkel
+    url: https://www.finn.no/recommerce/forsale/search?q=elsykkel
+    mode: ai
+    max_price: 15000
+    exclude_words: [barnesykkel, sparkesykkel, "el-sparkesykkel"]
+  - name: Terrengsykkel fulldemper
+    url: https://www.finn.no/recommerce/forsale/search?q=fulldemper
+    mode: ai
+    max_price: 12000
+  # --- Reparasjonsobjekter innen elektronikk ---
+  - name: Defekt elektronikk
+    url: https://www.finn.no/recommerce/forsale/search?q=defekt
+    mode: ai
+    must_contain: [iphone, samsung, pixel, ipad, macbook, laptop, thinkpad, playstation, ps5, ps4, xbox, switch,
+                   "steam deck", rtx, skjermkort, airpods, apple watch]
+    max_price: 4000

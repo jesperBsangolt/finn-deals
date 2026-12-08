@@ -1,0 +1,45 @@
+name: Finn deal-finner
+
+on:
+  schedule:
+    # Hvert 15. minutt kl. 06–22 UTC (07–23 norsk vintertid). GitHub kan forsinke cron noen minutter.
+    # Privat repo (2000 gratis min/mnd): bytt til "0 6-21 * * *" (én gang i timen).
+    - cron: "*/15 6-21 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: finn-deals
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      # Databasen (prishistorikk) lagres i Actions-cachen mellom kjøringer, ikke i repoet.
+      - uses: actions/cache/restore@v4
+        with:
+          path: data
+          key: finn-db-${{ github.run_id }}
+          restore-keys: finn-db-
+      - run: python -m finn_deals.main
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
+          EMAIL_APP_PASSWORD: ${{ secrets.EMAIL_APP_PASSWORD }}
+          EMAIL_TO: ${{ secrets.EMAIL_TO }}
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: data
+          key: finn-db-${{ github.run_id }}
