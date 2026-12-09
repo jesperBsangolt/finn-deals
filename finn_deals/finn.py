@@ -35,6 +35,8 @@ class Listing:
     location: str | None = None
     published: int | None = None  # epoch sekunder
     trade_type: str | None = None
+    lat: float | None = None
+    lon: float | None = None
     description: str | None = None
     images: list[str] = field(default_factory=list)
 
@@ -93,10 +95,20 @@ def parse_search_json(data: dict, search_name: str) -> list[Listing]:
         if ts and ts > 10**11:  # millisekunder
             ts //= 1000
         url = d.get("canonical_url") or f"https://www.finn.no/recommerce/forsale/item/{ad_id}"
+        lat = lon = None
+        c = d.get("coordinates")
+        if isinstance(c, dict):
+            lat, lon = c.get("lat", c.get("latitude")), c.get("lon", c.get("lng", c.get("longitude")))
+        elif isinstance(c, (list, tuple)) and len(c) == 2:
+            lat, lon = c
+        try:
+            lat, lon = (float(lat), float(lon)) if lat is not None and lon is not None else (None, None)
+        except (TypeError, ValueError):
+            lat = lon = None
         out.append(Listing(
             id=ad_id, search=search_name, title=(d.get("heading") or "").strip(), price=amount,
             url=url, image=img_url, location=d.get("location"), published=ts,
-            trade_type=d.get("trade_type"),
+            trade_type=d.get("trade_type"), lat=lat, lon=lon,
         ))
     return out
 

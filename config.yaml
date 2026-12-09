@@ -4,6 +4,12 @@
 # mode: "ai" betyr at alle nye annonser i søket vurderes av Claude (for søk der prisene sprer mye).
 
 model: claude-opus-5-5     # Claude-modell som vurderer kandidater
+# Hvor du bor: settes IKKE her (repoet er offentlig), men som en hemmelig secret på GitHub:
+#   Settings → Secrets and variables → Actions → New repository secret
+#   Navn: HJEM   Verdi: breddegrad,lengdegrad,maks km   f.eks. 59.91,10.75,50
+# Prisgrunnlaget bruker hele landet, men du får bare varsler innenfor området.
+# Et søk kan overstyre avstanden med sin egen "maks_avstand_km" (f.eks. større for dyre ting).
+
 # Varsler: bare de aller beste får push med en gang, resten samles i én melding per dag.
 push_min_score: 8          # push når Claude gir minst denne scoren (0-10) ...
 push_min_profit: 1000      # ... og anslått fortjeneste er minst dette (kr)

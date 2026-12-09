@@ -138,3 +138,16 @@ def test_without_ai(tmp_path, capsys):
     capsys.readouterr()
     run(CFG, store, fetch_search, fetched.append, None, Ntfy(None, dry_run=True), now_local=morning.replace(hour=21))
     assert "under median" in capsys.readouterr().out
+
+
+def test_within_area():
+    from finn_deals.scoring import within_area
+    cfg = {"hjem": {"lat": 59.91, "lon": 10.75, "maks_avstand_km": 50, "steder": ["Drammen"]}}
+    assert within_area(59.95, 10.80, "Oslo", {}, cfg)[0]           # Oslo, noen km
+    assert not within_area(60.39, 5.32, "Bergen", {}, cfg)[0]       # Bergen
+    assert within_area(59.74, 10.20, "Drammen", {}, cfg)[0]         # alltid ok via steder
+    assert within_area(60.39, 5.32, "Bergen", {"maks_avstand_km": 500}, cfg)[0]  # søket overstyrer
+    assert within_area(None, None, None, {}, cfg)[0]                # ukjent posisjon tas med
+    assert within_area(60.39, 5.32, "Bergen", {}, {})[0]            # ingen hjem satt: alt ok
+    ls = finn.parse_search_json({"docs": [dict(doc(5, "x", 1000), coordinates={"lat": 59.9, "lon": 10.7})]}, "s")
+    assert ls[0].lat == 59.9 and ls[0].lon == 10.7

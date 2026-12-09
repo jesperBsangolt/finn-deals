@@ -13,7 +13,7 @@ import yaml
 
 from . import finn
 from .notify import Email, Ntfy, format_digest_html, format_digest_text, format_push
-from .scoring import classify, has_any, reference_price
+from .scoring import classify, has_any, reference_price, within_area
 from .store import Store
 
 log = logging.getLogger("finn_deals")
@@ -25,7 +25,8 @@ TZ = ZoneInfo("Europe/Oslo")
 def run(cfg: dict, store: Store, fetch_search, fetch_details, analyzer, push: Ntfy, email: Email | None = None,
         now_local: dt.datetime | None = None) -> dict:
     cfg = dict(cfg, ai_enabled=analyzer is not None)
-    stats = {"hentet": 0, "nye": 0, "kandidater": 0, "vurdert": 0, "push": 0, "til_oppsummering": 0}
+    stats = {"hentet": 0, "nye": 0, "kandidater": 0, "vurdert": 0, "push": 0, "til_oppsummering": 0,
+             "utenfor_område": 0, "med_koordinater": 0}
     now_local = now_local or dt.datetime.now(TZ)
     now = int(time.time())
     if int(store.get_meta("blocked_until", "0")) > now:
@@ -59,6 +60,7 @@ def run(cfg: dict, store: Store, fetch_search, fetch_details, analyzer, push: Nt
                 log.error("Feil i søket %s: %s", name, e)
                 break
             stats["hentet"] += len(listings)
+            stats["med_koordinater"] += sum(1 for x in listings if x.lat is not None)
             fresh = 0
             for l in listings:
                 if l.trade_type and "salg" not in l.trade_type.lower():
@@ -85,8 +87,13 @@ def run(cfg: dict, store: Store, fetch_search, fetch_details, analyzer, push: Nt
         ref = reference_price(store.prices(name, cfg.get("reference_days", 30)), min_samples)
         for l, defect in new:
             c = classify(l.price, l.title, defect, ref, s, cfg)
-            if c:
+            if not c:
+                continue
+            ok, c.distance = within_area(l.lat, l.lon, l.location, s, cfg)
+            if ok:
                 candidates.append((l, c))
+            else:
+                stats["utenfor_område"] += 1
 
     stats["kandidater"] = len(candidates)
     candidates.sort(key=lambda lc: -(lc[1].discount or 0))
@@ -174,6 +181,15 @@ def main(argv=None) -> int:
 
     with open(args.config, encoding="utf-8") as f:
         cfg = yaml.safe_load(f)
+    hjem = os.environ.get("HJEM", "").strip()
+    if hjem:
+        try:
+            lat, lon, *rest = [float(x) for x in hjem.replace(" ", "").split(",")]
+            cfg["hjem"] = {"lat": lat, "lon": lon, "maks_avstand_km": rest[0] if rest else 50,
+                           "ta_med_ukjent_sted": True}
+            log.info("Områdefilter er på")
+        except ValueError:
+            log.error("HJEM har feil format. Bruk: breddegrad,lengdegrad,km  f.eks. 59.91,10.75,50")
     store = Store(args.db)
     client = finn.PoliteClient(cfg.get("min_delay", 4), cfg.get("max_delay", 9))
 

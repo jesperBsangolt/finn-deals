@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import math
 import statistics
 import unicodedata
 from dataclasses import dataclass
@@ -38,6 +39,7 @@ class Candidate:
     discount: float | None  # 0.3 = 30 % under referanse
     reference: int | None
     samples: int
+    distance: float | None = None
 
 
 def classify(price: int | None, title: str, defect: bool, ref: tuple[int, int] | None,
@@ -61,3 +63,29 @@ def classify(price: int | None, title: str, defect: bool, ref: tuple[int, int] |
             return None  # mest sannsynlig tilbehør eller feilpris
         return Candidate("under_marked", discount, median, n)
     return None
+
+
+def distance_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp, dl = p2 - p1, math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 6371 * 2 * math.asin(math.sqrt(a))
+
+
+def within_area(lat: float | None, lon: float | None, location: str | None, search_cfg: dict, cfg: dict):
+    """Sjekker om annonsen er innenfor området du vil handle i.
+
+    Returnerer (ok, avstand_km). Prisgrunnlaget bruker fortsatt hele landet; bare varsler filtreres.
+    """
+    home = cfg.get("hjem") or {}
+    radius = search_cfg.get("maks_avstand_km", home.get("maks_avstand_km"))
+    places = [norm(p) for p in (home.get("steder") or [])]
+    if places and location and any(p in norm(location) for p in places):
+        dist = distance_km(home["lat"], home["lon"], lat, lon) if (lat is not None and home.get("lat") is not None) else None
+        return True, dist
+    if home.get("lat") is None or not radius:
+        return (not places), None  # ingen radius satt: bare steder-listen gjelder (eller alt om den er tom)
+    if lat is None or lon is None:
+        return bool(home.get("ta_med_ukjent_sted", True)), None
+    dist = distance_km(home["lat"], home["lon"], lat, lon)
+    return dist <= radius, dist

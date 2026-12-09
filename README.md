@@ -50,7 +50,13 @@ sett en månedsgrense under Billing, og legg den inn som secret `ANTHROPIC_API_K
 3. Actions-fanen → «Finn deal-finner» → *Run workflow* for å teste med en gang.
 
 ## Tilpasse
-Alt styres i `config.yaml`:
+
+**Område (hvor du bor)** settes som secret, så det ikke blir synlig i det offentlige repoet:
+Settings → Secrets and variables → Actions → *New repository secret*, navn `HJEM`,
+verdi `breddegrad,lengdegrad,km`, f.eks. `59.91,10.75,50`. Koordinatene finner du ved å høyreklikke
+på stedet i Google Maps. Uten `HJEM` får du varsler fra hele landet.
+
+Resten styres i `config.yaml`. Du kan redigere den rett på GitHub (blyant-ikonet), også fra mobilen:
 - **Søk**: søk på finn.no i nettleseren, sett filtre (pris, område, kategori), og lim inn URL-en. Ett søk per modell gir best median.
 - `must_contain` / `exclude_words`: ord som må finnes / ikke må finnes i tittelen.
 - `discount`, `min_score`, `min_profit`: hvor streng den skal være.

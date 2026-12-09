@@ -139,7 +139,7 @@ def format_push(l: Listing, cand: Candidate, a: dict | None) -> tuple[str, str]:
             lines.append("⚠️ " + "; ".join(a["faresignaler"]))
         lines.append(a["oppsummering"])
     if l.location:
-        lines.append(f"📍 {l.location}")
+        lines.append(f"📍 {l.location}" + (f" ({cand.distance:.0f} km)" if cand.distance is not None else ""))
     return title, "\n".join(lines)
 
 
