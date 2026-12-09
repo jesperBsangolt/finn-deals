@@ -8,6 +8,8 @@ model: claude-opus-5-5     # Claude-modell som vurderer kandidater
 push_min_score: 8          # push når Claude gir minst denne scoren (0-10) ...
 push_min_profit: 1000      # ... og anslått fortjeneste er minst dette (kr)
 max_push_per_day: 5        # aldri flere push enn dette per dag
+push_min_discount: 0.4     # uten AI: push når minst 40 % under median ...
+push_min_discount_repair: 0.6  # ... og defekte varer minst 60 % under
 min_score: 7               # funn over dette (men under push-grensen) havner i daglig oppsummering
 min_profit: 500
 daily_digest: true         # false = ingen daglig oppsummering, bare push

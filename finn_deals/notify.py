@@ -149,6 +149,8 @@ def format_digest_text(items: list[dict]) -> str:
         a = it.get("analysis") or {}
         score = f"{a['deal_score']}/10 · " if a.get("deal_score") is not None else ""
         profit = f" · +{kr(a['fortjeneste_nok'])}" if a.get("fortjeneste_nok") is not None else ""
+        if a.get("rabatt") is not None:
+            profit = f" · {a['rabatt']:.0%} under median {kr(a['median'])}"
         out.append(f"{score}{it['title']} – {kr(it['price'])}{profit}\n{it['url']}")
     return "\n\n".join(out)
 
@@ -162,7 +164,8 @@ def format_digest_html(items: list[dict]) -> str:
             f"<tr><td><b>{a.get('deal_score', '–')}/10</b></td>"
             f"<td><a href='{e(it['url'])}'>{e(it['title'])}</a><br><small>{e(a.get('oppsummering', ''))}</small></td>"
             f"<td style='white-space:nowrap'>{kr(it['price'])}</td>"
-            f"<td style='white-space:nowrap'>+{kr(a.get('fortjeneste_nok', 0))}</td></tr>")
+            + (f"<td style='white-space:nowrap'>+{kr(a['fortjeneste_nok'])}</td></tr>" if "fortjeneste_nok" in a
+               else f"<td style='white-space:nowrap'>{a.get('rabatt', 0):.0%} under median</td></tr>"))
     return ("<div style='font-family:sans-serif'><h2>Dagens andre gode funn</h2>"
             "<table cellpadding='6' style='border-collapse:collapse'>"
             "<tr><th>Score</th><th>Annonse</th><th>Pris</th><th>Fortjeneste</th></tr>"

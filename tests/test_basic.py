@@ -119,3 +119,22 @@ def test_parse_ad_html():
     </head></html>"""
     desc, imgs = finn.parse_ad_html(html)
     assert desc.startswith("Fungerer") and imgs == ["https://img/1.jpg"]
+
+
+def test_without_ai(tmp_path, capsys):
+    store = Store(tmp_path / "db.sqlite")
+    pages = [[doc(i, f"iPhone 13 nr {i}", 4500 + i * 100) for i in range(1, 11)],
+             [doc(100, "iPhone 13 A", 2500), doc(101, "iPhone 13 B", 3600), doc(102, "iPhone 13 knust skjerm", 2400)]]
+    fetched = []
+
+    def fetch_search(url, name, page):
+        return finn.parse_search_json({"docs": pages.pop(0) if pages else []}, name)
+
+    morning = dt.datetime(2026, 12, 9, 9, 0)
+    run(CFG, store, fetch_search, fetched.append, None, Ntfy(None, dry_run=True), now_local=morning)
+    s = run(CFG, store, fetch_search, fetched.append, None, Ntfy(None, dry_run=True), now_local=morning)
+    assert not fetched  # ingen annonsesider hentes uten AI
+    assert s["push"] == 1 and s["til_oppsummering"] == 2  # A (50 % under) push, B og knust skjerm til oppsummering
+    capsys.readouterr()
+    run(CFG, store, fetch_search, fetched.append, None, Ntfy(None, dry_run=True), now_local=morning.replace(hour=21))
+    assert "under median" in capsys.readouterr().out

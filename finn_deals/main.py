@@ -24,6 +24,7 @@ TZ = ZoneInfo("Europe/Oslo")
 
 def run(cfg: dict, store: Store, fetch_search, fetch_details, analyzer, push: Ntfy, email: Email | None = None,
         now_local: dt.datetime | None = None) -> dict:
+    cfg = dict(cfg, ai_enabled=analyzer is not None)
     stats = {"hentet": 0, "nye": 0, "kandidater": 0, "vurdert": 0, "push": 0, "til_oppsummering": 0}
     now_local = now_local or dt.datetime.now(TZ)
     now = int(time.time())
@@ -97,18 +98,19 @@ def run(cfg: dict, store: Store, fetch_search, fetch_details, analyzer, push: Nt
     per_day = cfg.get("max_analyses_per_day", 40)
 
     for l, c in candidates:
-        if blocked or stats["vurdert"] >= per_run or used_today >= per_day:
+        if blocked or (analyzer and (stats["vurdert"] >= per_run or used_today >= per_day)):
             break
-        try:
-            fetch_details(l)
-        except finn.Blocked as e:
-            store.set_meta("blocked_until", str(now + cfg.get("block_pause_hours", 6) * 3600))
-            log.error("Sperret ved henting av annonse: %s", e)
-            blocked = True
-            break
-        except Exception as e:
-            log.warning("Fikk ikke hentet en annonseside: %s", type(e).__name__)
-            l.images = [l.image] if l.image else []
+        if analyzer:  # annonsesiden hentes bare når AI skal lese beskrivelsen
+            try:
+                fetch_details(l)
+            except finn.Blocked as e:
+                store.set_meta("blocked_until", str(now + cfg.get("block_pause_hours", 6) * 3600))
+                log.error("Sperret ved henting av annonse: %s", e)
+                blocked = True
+                break
+            except Exception as e:
+                log.warning("Fikk ikke hentet en annonseside: %s", type(e).__name__)
+                l.images = [l.image] if l.image else []
         a = None
         if analyzer:
             a = analyzer(l, c)
@@ -117,9 +119,10 @@ def run(cfg: dict, store: Store, fetch_search, fetch_details, analyzer, push: Nt
             store.set_meta(f"analyses:{today}", str(used_today))
             good = bool(a) and a["deal_score"] >= cfg.get("min_score", 7) and a["fortjeneste_nok"] >= cfg.get("min_profit", 500)
             top = good and a["deal_score"] >= cfg.get("push_min_score", 8) and a["fortjeneste_nok"] >= cfg.get("push_min_profit", 1000)
-        else:  # uten Claude: bare rene prisfunn
+        else:  # uten AI: bare prisstatistikk
             good = c.reason != "ai"
-            top = good and (c.discount or 0) >= 0.4
+            push_disc = cfg.get("push_min_discount_repair", 0.6) if c.reason == "reparasjon" else cfg.get("push_min_discount", 0.4)
+            top = good and (c.discount or 0) >= push_disc
         status = 0
         if top and pushes_today < cfg.get("max_push_per_day", 5):
             title, msg = format_push(l, c, a)
@@ -131,7 +134,7 @@ def run(cfg: dict, store: Store, fetch_search, fetch_details, analyzer, push: Nt
         if good and status == 0:
             status = 2
             stats["til_oppsummering"] += 1
-        store.save_analysis(l.id, a or {}, status)
+        store.save_analysis(l.id, a or {"rabatt": c.discount, "median": c.reference}, status)
         store.commit()
 
     send_digest(cfg, store, push, email, now_local)
@@ -182,7 +185,7 @@ def main(argv=None) -> int:
         model = cfg.get("model", "claude-opus-5-5")
         analyzer = lambda l, c: analyze(ac, model, l, c)  # noqa: E731
     elif not args.dry_run:
-        log.warning("ANTHROPIC_API_KEY mangler: kjører uten AI-vurdering")
+        log.info("Ingen ANTHROPIC_API_KEY: kjører med bare prisstatistikk (uten AI)")
 
     push = Ntfy(os.environ.get("NTFY_TOPIC"), os.environ.get("NTFY_SERVER") or "https://ntfy.sh",
                 os.environ.get("NTFY_TOKEN"), dry_run=args.dry_run)

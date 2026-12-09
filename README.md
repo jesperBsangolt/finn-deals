@@ -34,14 +34,18 @@ Første gang et søk kjøres samles bare prisgrunnlag (inntil 3 sider), så det 
    og legg inn `EMAIL_FROM`, `EMAIL_APP_PASSWORD` (Gmail-app-passord fra https://myaccount.google.com/apppasswords)
    og eventuelt `EMAIL_TO` som secrets.
 
-### 2. Anthropic API-nøkkel
-Lag en nøkkel på https://console.anthropic.com (Settings → API Keys) og fyll på litt kreditt.
-Sett gjerne en månedlig grense under Billing.
+### 2. Anthropic API-nøkkel (valgfritt)
+Uten nøkkel kjører verktøyet på **bare prisstatistikk**: push når noe ligger minst 40 % under medianen
+(defekte varer 60 %), resten i den daglige oppsummeringen. Sykkel- og «defekt»-søkene gir lite uten AI,
+fordi prisene spriker for mye.
+
+Vil du ha AI-vurdering senere: lag en nøkkel på https://console.anthropic.com (krever kreditt),
+sett en månedsgrense under Billing, og legg den inn som secret `ANTHROPIC_API_KEY`. Da slås AI på automatisk.
 
 ### 3. GitHub
 1. Legg koden i et repo (se «Kostnad» om offentlig eller privat).
 2. Repo → Settings → Secrets and variables → Actions → *New repository secret*:
-   - `ANTHROPIC_API_KEY`
+   - `ANTHROPIC_API_KEY` (valgfri, se over)
    - `NTFY_TOPIC` (emnenavnet fra steg 1)
 3. Actions-fanen → «Finn deal-finner» → *Run workflow* for å teste med en gang.
 

@@ -47,7 +47,7 @@ def classify(price: int | None, title: str, defect: bool, ref: tuple[int, int] |
     max_price = search_cfg.get("max_price")
     if max_price and price > max_price:
         return None
-    if search_cfg.get("mode") == "ai":
+    if search_cfg.get("mode") == "ai" and cfg.get("ai_enabled", True):
         # Søk der prisene er for ulike til median (f.eks. "defekt", sykler): la AI vurdere alt nytt.
         return Candidate("ai", None, ref[0] if ref else None, ref[1] if ref else 0)
     if not ref:
