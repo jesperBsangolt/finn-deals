@@ -23,7 +23,7 @@ def doc(i, heading, price, trade="Til salgs"):
 def test_params_from_url():
     p = finn.params_from_search_url("https://www.finn.no/recommerce/forsale/search?q=rtx+3080&price_to=6000&page=3&sort=X")
     assert p["q"] == ["rtx 3080"] and p["price_to"] == ["6000"] and p["sort"] == ["PUBLISHED_DESC"]
-    assert "page" not in p and p["searchkey"] == ["SEARCH_ID_BAP_COMMON"]
+    assert "page" not in p and "searchkey" not in p
 
 
 def test_parse_search_json():

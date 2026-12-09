@@ -16,7 +16,7 @@ from urllib.parse import parse_qsl, urlparse
 import requests
 from bs4 import BeautifulSoup
 
-SEARCH_API = "https://www.finn.no/api/search-qf"
+SEARCH_API = "https://www.finn.no/recommerce/forsale/search/api/search/{searchkey}"
 USER_AGENT = "finn-deals/0.1 (privat bruk, lav frekvens)"
 
 
@@ -68,7 +68,6 @@ def params_from_search_url(url: str) -> dict:
         if k in ("page", "sort"):
             continue
         params.setdefault(k, []).append(v)
-    params.setdefault("searchkey", ["SEARCH_ID_BAP_COMMON"])
     params["sort"] = ["PUBLISHED_DESC"]
     return params
 
@@ -88,7 +87,7 @@ def parse_search_json(data: dict, search_name: str) -> list[Listing]:
             continue
         price = d.get("price")
         amount = _int(price.get("amount")) if isinstance(price, dict) else _int(price)
-        img = d.get("image")
+        img = d.get("image") or (d.get("image_urls") or [None])[0]
         img_url = img.get("url") if isinstance(img, dict) else (img if isinstance(img, str) else None)
         ts = _int(d.get("timestamp"))
         if ts and ts > 10**11:  # millisekunder
@@ -104,9 +103,10 @@ def parse_search_json(data: dict, search_name: str) -> list[Listing]:
 
 def search(client: PoliteClient, search_url: str, search_name: str, page: int = 1) -> list[Listing]:
     params = params_from_search_url(search_url)
+    searchkey = (params.pop("searchkey", None) or ["SEARCH_ID_BAP_COMMON"])[0]
     if page > 1:
         params["page"] = [str(page)]
-    r = client.get(SEARCH_API, params=params)
+    r = client.get(SEARCH_API.format(searchkey=searchkey), params=params)
     return parse_search_json(r.json(), search_name)
 
 
