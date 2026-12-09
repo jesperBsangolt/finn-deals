@@ -1,0 +1,13 @@
+name: probe (midlertidig)
+on:
+  push:
+    paths: [".github/probe/**", ".github/workflows/probe.yml"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install requests && python .github/probe/probe.py
