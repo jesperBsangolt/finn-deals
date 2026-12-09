@@ -2,9 +2,10 @@ name: Finn deal-finner
 
 on:
   schedule:
-    # Hvert 15. minutt kl. 06–22 UTC (07–23 norsk vintertid). GitHub kan forsinke cron noen minutter.
-    # Privat repo (2000 gratis min/mnd): bytt til "0 6-21 * * *" (én gang i timen).
-    - cron: "*/15 6-21 * * *"
+    # Hvert 15. minutt kl. 06–22 UTC (07–23 norsk vintertid). Skjeve minutter (7, 22, ...) fordi GitHub
+    # ofte forsinker eller dropper kjøringer på hele kvarter når mange repoer kjører samtidig.
+    # Privat repo (2000 gratis min/mnd): bytt til "7 6-21 * * *" (én gang i timen).
+    - cron: "7,22,37,52 6-21 * * *"
   workflow_dispatch: {}
 
 permissions:
