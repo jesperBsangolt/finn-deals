@@ -5,8 +5,7 @@ Kjører i skyen (GitHub Actions), så PC-en din kan være av.
 
 ## Slik virker den
 
-1. **Henter rolig**: hvert 15. minutt (07–23) hentes første side av hvert søk i `config.yaml`, nyeste først,
-   med 3–7 sekunders pause mellom forespørsler. Ingen innlogging.
+1. **Henter rolig**: hvert 15. minutt (07–23) hentes første side av noen av søkene i `config.yaml`, nyeste først. Ingen innlogging.
 2. **Bygger prisreferanse**: alle annonser lagres, og for hvert søk regnes en robust median over siste 30 dager
    (tilbehør, «1 kr»-annonser og defekte varer holdes utenfor).
 3. **Plukker kandidater gratis**: nye annonser som ligger minst 25 % under medianen, defekte varer minst 45 % under,
@@ -21,7 +20,12 @@ Kjører i skyen (GitHub Actions), så PC-en din kan være av.
 
 Første gang et søk kjøres samles bare prisgrunnlag (inntil 3 sider), så det kommer ingen varsler fra det søket før neste runde.
 
-**Hvis Finn sperrer** (svar 403/429): kjøringen stopper, du får én melding, og den venter 6 timer. Den prøver ikke å omgå sperrer.
+**Skånsom henting**: hver kjøring henter bare 5 av søkene (på rundgang), med 6–14 sekunders pause mellom
+forespørsler, og ingenting hentes mellom kl. 23 og 07.
+
+**Hvis Finn sperrer** (svar 403/429): kjøringen stopper, du får én melding, og den venter 3 timer
+(eller så lenge Finn ber om). Kommer en ny sperre, dobles pausen, opptil 12 timer. Midlertidige serverfeil (5xx)
+gir ett nytt forsøk og ellers bare at søket hoppes over den runden. Den prøver aldri å omgå sperrer.
 
 ## Oppsett (ca. 15 minutter)
 

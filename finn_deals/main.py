@@ -29,18 +29,43 @@ def run(cfg: dict, store: Store, fetch_search, fetch_details, analyzer, push: Nt
              "utenfor_område": 0, "med_koordinater": 0}
     now_local = now_local or dt.datetime.now(TZ)
     now = int(time.time())
+    start_h, end_h = cfg.get("active_hours", [7, 23])
+    if not (start_h <= now_local.hour < end_h):
+        log.info("Utenfor aktive timer (%02d–%02d), hopper over", start_h, end_h)
+        return stats
     if int(store.get_meta("blocked_until", "0")) > now:
         log.warning("Finn sperret oss nylig. Venter til %s før neste forsøk.",
                     dt.datetime.fromtimestamp(int(store.get_meta("blocked_until")), dt.timezone.utc))
         return stats
+
+    def pause(e: finn.Blocked) -> None:
+        streak = int(store.get_meta("block_streak", "0")) + 1
+        store.set_meta("block_streak", str(streak))
+        if e.retry_after:
+            secs = max(e.retry_after, 900)
+        else:  # 3 t, 6 t, 12 t (maks)
+            secs = int(min(cfg.get("block_pause_hours", 3) * 2 ** (streak - 1), 12) * 3600)
+        store.set_meta("blocked_until", str(now + secs))
+        log.error("Sperret av Finn (%s). Pauser i %.1f timer.", e, secs / 3600)
+        if streak == 1:
+            push.send("Finn-deal: pause", f"Finn svarte med sperre ({e}). Pauser i {secs / 3600:.0f} t "
+                      "og går saktere etterpå.", priority=2, tags=["warning"])
 
     g_excl = cfg.get("exclude_words", [])
     defect_words = cfg.get("defect_words", [])
     min_samples = cfg.get("min_samples", 8)
     candidates = []
     blocked = False
+    transient = 0
 
-    for s in cfg["searches"]:
+    # Bare en del av søkene per kjøring, på rundgang, så hver kjøring sender få forespørsler.
+    all_searches = cfg["searches"]
+    per_run = min(cfg.get("searches_per_run", len(all_searches)), len(all_searches))
+    start = int(store.get_meta("rotate", "0")) % len(all_searches)
+    searches = [all_searches[(start + i) % len(all_searches)] for i in range(per_run)]
+    store.set_meta("rotate", str((start + per_run) % len(all_searches)))
+
+    for s in searches:
         name = s["name"]
         first_time = store.count(name) == 0
         pages = cfg.get("bootstrap_pages", 3) if store.count(name) < min_samples else 1
@@ -49,15 +74,12 @@ def run(cfg: dict, store: Store, fetch_search, fetch_details, analyzer, push: Nt
             try:
                 listings = fetch_search(s["url"], name, page)
             except finn.Blocked as e:
-                hours = cfg.get("block_pause_hours", 6)
-                log.error("Sperret av Finn (%s). Pauser i %s timer.", e, hours)
-                store.set_meta("blocked_until", str(now + hours * 3600))
-                push.send("Finn-deal: pause", f"Finn svarte med sperre ({e}). Pauser i {hours} timer.",
-                          priority=2, tags=["warning"])
+                pause(e)
                 blocked = True
                 break
-            except Exception as e:  # nettverksfeil o.l.: hopp over søket denne runden
-                log.error("Feil i søket %s: %s", name, e)
+            except Exception as e:  # serverfeil/nettverksfeil: hopp over søket denne runden
+                log.warning("Hopper over søket %s: %s", name, e)
+                transient += 1
                 break
             stats["hentet"] += len(listings)
             stats["med_koordinater"] += sum(1 for x in listings if x.lat is not None)
@@ -80,6 +102,9 @@ def run(cfg: dict, store: Store, fetch_search, fetch_details, analyzer, push: Nt
         stats["nye"] += len(new)
         store.commit()
         if blocked:
+            break
+        if transient >= 2:
+            log.warning("Finn svarer ustabilt, avslutter runden tidlig")
             break
         if first_time:
             log.info("%s: første kjøring, samlet %d annonser som prisgrunnlag", name, len(new))
@@ -111,8 +136,7 @@ def run(cfg: dict, store: Store, fetch_search, fetch_details, analyzer, push: Nt
             try:
                 fetch_details(l)
             except finn.Blocked as e:
-                store.set_meta("blocked_until", str(now + cfg.get("block_pause_hours", 6) * 3600))
-                log.error("Sperret ved henting av annonse: %s", e)
+                pause(e)
                 blocked = True
                 break
             except Exception as e:
@@ -144,6 +168,8 @@ def run(cfg: dict, store: Store, fetch_search, fetch_details, analyzer, push: Nt
         store.save_analysis(l.id, a or {"rabatt": c.discount, "median": c.reference}, status)
         store.commit()
 
+    if not blocked:
+        store.set_meta("block_streak", "0")
     send_digest(cfg, store, push, email, now_local)
     store.prune(cfg.get("keep_days", 60))
     store.commit()

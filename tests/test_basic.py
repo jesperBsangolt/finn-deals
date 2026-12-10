@@ -8,7 +8,7 @@ from finn_deals.notify import Email, Ntfy
 from finn_deals.scoring import classify, reference_price
 from finn_deals.store import Store
 
-CFG = {"min_samples": 5, "bootstrap_pages": 1, "defect_words": ["defekt", "knust skjerm"],
+CFG = {"active_hours": [0, 24], "min_samples": 5, "bootstrap_pages": 1, "defect_words": ["defekt", "knust skjerm"],
        "exclude_words": ["ønskes kjøpt"], "min_score": 7, "min_profit": 500,
        "searches": [{"name": "iPhone 13", "url": "https://www.finn.no/recommerce/forsale/search?q=iphone+13"}]}
 
@@ -151,3 +151,46 @@ def test_within_area():
     assert within_area(60.39, 5.32, "Bergen", {}, {})[0]            # ingen hjem satt: alt ok
     ls = finn.parse_search_json({"docs": [dict(doc(5, "x", 1000), coordinates={"lat": 59.9, "lon": 10.7})]}, "s")
     assert ls[0].lat == 59.9 and ls[0].lon == 10.7
+
+
+def test_rotation_quiet_hours_and_transient(tmp_path):
+    store = Store(tmp_path / "db.sqlite")
+    searches = [{"name": f"S{i}", "url": f"https://www.finn.no/x?q={i}"} for i in range(5)]
+    cfg = dict(CFG, searches=searches, searches_per_run=2, active_hours=[7, 23])
+    seen = []
+
+    def fetch_search(url, name, page):
+        seen.append(name)
+        return []
+
+    noon = dt.datetime(2026, 12, 10, 12, 0)
+    run(cfg, store, fetch_search, lambda l: l, None, Ntfy(None, dry_run=True), now_local=noon)
+    run(cfg, store, fetch_search, lambda l: l, None, Ntfy(None, dry_run=True), now_local=noon)
+    run(cfg, store, fetch_search, lambda l: l, None, Ntfy(None, dry_run=True), now_local=noon)
+    assert seen == ["S0", "S1", "S2", "S3", "S4", "S0"]
+    seen.clear()
+    run(cfg, store, fetch_search, lambda l: l, None, Ntfy(None, dry_run=True), now_local=noon.replace(hour=2))
+    assert not seen  # natt: ingen forespørsler
+
+    def flaky(url, name, page):
+        seen.append(name)
+        raise finn.Transient("503")
+
+    run(dict(cfg, searches_per_run=5), store, flaky, lambda l: l, None, Ntfy(None, dry_run=True), now_local=noon)
+    assert len(seen) == 2  # stopper runden etter to serverfeil, men ingen lang pause
+    assert int(store.get_meta("blocked_until", "0")) < time.time()
+
+
+def test_block_backoff(tmp_path):
+    store = Store(tmp_path / "db.sqlite")
+    noon = dt.datetime(2026, 12, 10, 12, 0)
+
+    def blocked(url, name, page):
+        raise finn.Blocked("429", retry_after=None)
+
+    run(CFG, store, blocked, lambda l: l, None, Ntfy(None, dry_run=True), now_local=noon)
+    first = int(store.get_meta("blocked_until")) - time.time()
+    store.set_meta("blocked_until", "0")
+    run(CFG, store, blocked, lambda l: l, None, Ntfy(None, dry_run=True), now_local=noon)
+    second = int(store.get_meta("blocked_until")) - time.time()
+    assert 2.9 * 3600 < first < 3.1 * 3600 and 5.9 * 3600 < second < 6.1 * 3600

@@ -30,9 +30,11 @@ keep_days: 60
 bootstrap_pages: 3         # sider som hentes første gang et søk kjøres (bygger prisgrunnlag)
 max_analyses_per_run: 6    # kostnadstak for Claude
 max_analyses_per_day: 40
-min_delay: 3               # sekunder mellom forespørsler mot Finn
-max_delay: 7
-block_pause_hours: 6       # pause etter sperre fra Finn
+min_delay: 6               # sekunder mellom forespørsler mot Finn
+max_delay: 14
+searches_per_run: 5        # bare 5 søk per kjøring, på rundgang (hvert søk ca. hvert 45. min)
+active_hours: [7, 23]      # norsk tid; kjøringer utenfor dette hoppes over
+block_pause_hours: 3       # første pause etter sperre; dobles ved ny sperre (maks 12 t)
 
 defect_words: [defekt, "knust skjerm", "sprukket skjerm", "til deler", "for deler", "trenger service",
                "trenger reparasjon", "fungerer ikke", "virker ikke", "starter ikke", "vannskade", "ødelagt",

@@ -21,7 +21,15 @@ USER_AGENT = "finn-deals/0.1 (privat bruk, lav frekvens)"
 
 
 class Blocked(Exception):
-    """Finn svarte med en sperre eller rate limit."""
+    """Finn svarte med en sperre eller rate limit (401/403/429)."""
+
+    def __init__(self, msg: str, retry_after: int | None = None):
+        super().__init__(msg)
+        self.retry_after = retry_after
+
+
+class Transient(Exception):
+    """Midlertidig serverfeil hos Finn (5xx) også etter ett nytt forsøk."""
 
 
 @dataclass
@@ -48,14 +56,28 @@ class PoliteClient:
         self.min_delay, self.max_delay = min_delay, max_delay
         self._last = 0.0
 
-    def get(self, url: str, **kw) -> requests.Response:
+    def _get_once(self, url: str, **kw) -> requests.Response:
         wait = random.uniform(self.min_delay, self.max_delay) - (time.time() - self._last)
         if wait > 0:
             time.sleep(wait)
         r = self.s.get(url, timeout=20, **kw)
         self._last = time.time()
-        if r.status_code in (401, 403, 429, 503):
-            raise Blocked(f"{r.status_code} fra {urlparse(url).netloc}")
+        return r
+
+    def get(self, url: str, **kw) -> requests.Response:
+        r = self._get_once(url, **kw)
+        host = urlparse(url).netloc
+        if r.status_code in (401, 403, 429):
+            ra = r.headers.get("Retry-After", "")
+            raise Blocked(f"{r.status_code} fra {host}", int(ra) if ra.isdigit() else None)
+        if r.status_code >= 500:
+            time.sleep(random.uniform(20, 40))  # ett rolig nytt forsøk
+            r = self._get_once(url, **kw)
+            if r.status_code in (401, 403, 429):
+                ra = r.headers.get("Retry-After", "")
+                raise Blocked(f"{r.status_code} fra {host}", int(ra) if ra.isdigit() else None)
+            if r.status_code >= 500:
+                raise Transient(f"{r.status_code} fra {host}")
         r.raise_for_status()
         return r
 
